@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<title>MyKind</title>
+<link rel="stylesheet" href="/public/style.css"/>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = (path, opts={}) => {
+  const uid = localStorage.getItem('mk_uid') || '';
+  return fetch('/api'+path, {
+    method: opts.method||'GET',
+    headers: {'Content-Type':'application/json','X-User-Id':uid},
+    body: opts.body?JSON.stringify(opts.body):undefined
+  }).then(async r=>{ const j=await r.json().catch(()=>({})); if(!r.ok) throw j; return j; });
+};
+const $ = (s,el=document)=>el.querySelector(s);
+const esc = s => (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let CFG=null, ME=null, TAB='home';
+const PCLASS={character:'character',courage:'courage',compassion:'compassion',initiative:'initiative'};
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
+
+/* ---------------- auth screens ---------------- */
+function renderAuth(mode='login'){
+  TAB='home';
+  $('#app').innerHTML = `
+   <div class="topbar"><div class="brand"><span class="dot"></span> MyKind</div></div>
+   <div class="wrap">
+     <div class="card scorehero">
+       <div class="lab">Where character becomes</div>
+       <div class="num" style="font-size:30px;margin-top:6px">Visible · Verified</div>
+       <p class="muted small" style="margin:12px 4px 0">Kindness confirmed by the people and institutions who saw it — not by you. This is the Phase 0 MVP.</p>
+     </div>
+     <div class="card">
+       <div class="seg">
+         <button id="t-login" class="${mode==='login'?'active':''}">Log in</button>
+         <button id="t-signup" class="${mode==='signup'?'active':''}">Sign up</button>
+       </div>
+       <div id="authbody"></div>
+     </div>
+     <p class="center small muted">Are you an organization? <a class="plain" href="/portal">Open the Verification Portal →</a></p>
+   </div>`;
+  $('#t-login').onclick=()=>renderAuth('login');
+  $('#t-signup').onclick=()=>renderAuth('signup');
+  $('#authbody').innerHTML = mode==='login' ? `
+     <label class="fld">Email</label>
+     <input id="email" placeholder="you@example.com" autocomplete="email"/>
+     <button class="btn" id="go" style="margin-top:14px">Log in</button>
+     <div id="demochips" class="small muted center" style="margin-top:12px">Loading demo members…</div>
+   ` : `
+     <label class="fld">Your name</label>
+     <input id="name" placeholder="Full name"/>
+     <label class="fld">Email</label>
+     <input id="email" placeholder="you@example.com"/>
+     <label class="fld">9-digit unique ID <span style="text-transform:none;font-weight:600;color:var(--blue)">— your MyKind ID</span></label>
+     <input id="phone" placeholder="e.g. 200000123" inputmode="numeric" maxlength="11"/>
+     <label class="row small" style="margin-top:14px;gap:8px;align-items:flex-start;font-weight:600;color:var(--ink)">
+       <input type="checkbox" id="consent" style="width:18px;height:18px;margin-top:1px"/>
+       <span>I consent to MyKind recording acts I perform and storing my data. I can export or delete it anytime.</span>
+     </label>
+     <button class="btn" id="go" style="margin-top:14px">Create account</button>`;
+  $('#go').onclick = mode==='login'?doLogin:doSignup;
+  if(mode==='login') loadDemoChips();
+}
+async function loadDemoChips(){
+  try{ const j=await API('/demo/accounts'); const el=$('#demochips'); if(!el)return;
+    el.innerHTML='<div style="margin-bottom:6px">One-tap demo login:</div><div class="chips" style="justify-content:center">'+j.members.slice(0,5).map(mm=>`<button class="chip demochip" style="cursor:pointer" data-email="${mm.email}">${esc(mm.name.split(' ')[0])}</button>`).join('')+'</div><div class="small muted" style="margin-top:6px">or type any registered email above</div>';
+    el.querySelectorAll('.demochip').forEach(b=>b.onclick=()=>{ const e=$('#email'); if(e){e.value=b.dataset.email;} doLogin(); });
+  }catch(e){ const el=$('#demochips'); if(el) el.textContent=''; }
+}
+async function doLogin(){
+  try{ const j=await API('/login',{method:'POST',body:{email:$('#email').value.trim()}});
+    localStorage.setItem('mk_uid',j.user.id); ME=j.user; await boot(); toast('Welcome back, '+j.user.name.split(' ')[0]);
+  }catch(e){ toast(e.message||'No account with that email'); }
+}
+async function doSignup(){
+  if(!$('#consent').checked){ toast('Please give consent to continue'); return; }
+  const phone=$('#phone').value.trim();
+  if(!phone){ toast('Enter your 9-digit unique ID'); return; }
+  try{ const j=await API('/signup',{method:'POST',body:{name:$('#name').value.trim(),email:$('#email').value.trim(),phone,role:'member',consent:true}});
+    localStorage.setItem('mk_uid',j.user.id); ME=j.user; await boot(); toast('Account created — log your first act!');
+  }catch(e){ toast(e.message||'Could not sign up'); }
+}
+
+/* ---------------- shell ---------------- */
+async function boot(){
+  CFG = CFG || await API('/config');
+  const meRes = await API('/me'); ME = meRes.user; ME._email = meRes.raw.email; ME._uid = meRes.uid;
+  renderShell();
+}
+function renderShell(){
+  $('#app').innerHTML = `
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> MyKind</div>
+      <div class="bell" id="bell">🔔<span class="badge hidden" id="nbadge">0</span></div>
+    </div>
+    <div id="view" class="wrap"></div>
+    <div class="tabbar">
+      <button data-tab="home"><span class="ic">🏠</span>Home</button>
+      <button data-tab="log"><span class="ic">➕</span>Log act</button>
+      <button data-tab="validate"><span class="ic">🤝</span>Validate</button>
+      <button data-tab="resume"><span class="ic">📜</span>Resume</button>
+      <button data-tab="board"><span class="ic">🏆</span>Leaders</button>
+      <button data-tab="me"><span class="ic">👤</span>Profile</button>
+    </div>`;
+  $('#bell').onclick=()=>{TAB='notif';paint();};
+  document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;paint();});
+  refreshNotif(); paint();
+}
+function setActiveTab(){ document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.tab===TAB)); }
+async function refreshNotif(){
+  try{ const j=await API('/notifications'); const b=$('#nbadge');
+    if(b){ if(j.unread>0){b.textContent=j.unread;b.classList.remove('hidden');}else b.classList.add('hidden'); } }catch(e){}
+}
+
+async function paint(){
+  setActiveTab(); const v=$('#view'); if(!v) return; v.innerHTML='<p class="muted center">Loading…</p>';
+  if(TAB==='home') return paintHome(v);
+  if(TAB==='log') return paintLog(v);
+  if(TAB==='validate') return paintValidate(v);
+  if(TAB==='resume') return paintResume(v);
+  if(TAB==='board') return paintBoard(v);
+  if(TAB==='me') return paintMe(v);
+  if(TAB==='notif') return paintNotif(v);
+}
+
+/* ---------------- home ---------------- */
+async function paintHome(v){
+  const meRes=await API('/me'); const me=meRes.user; const uid=meRes.uid; ME=me; ME._uid=uid;
+  let feed=[]; try{ feed=(await API('/feed')).feed; }catch(e){}
+  let myacts=[]; try{ myacts=(await API('/acts/mine')).acts; }catch(e){}
+  v.innerHTML = `
+   <div class="card scorehero">
+     <div class="ident">${esc(me.name)} <span class="idchip">ID ${esc(uid)}</span></div>
+     <div class="num" id="scoreNum">${me.composite}</div>
+     <div class="lab">Kindness Score</div>
+     <div class="chips">
+       <div class="chip">🔥 <span class="v">${me.streak}</span> day streak</div>
+       <div class="chip">🎟️ <span class="v">${me.tokens}</span> tokens</div>
+       <div class="chip">✅ <span class="v">${me.validatedCount}</span> verified</div>
+     </div>
+   </div>
+   <div class="card">
+     <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Your kind acts</h3><button class="linkbtn" id="toResume">Kind Resume →</button></div>
+     <div class="scrollbox" style="margin-top:10px">${myacts.length? myacts.map(a=>actCard(a)).join('') : '<p class="muted small">No acts yet. Tap “Log act” to add your first.</p>'}</div>
+   </div>
+   <div class="card">
+     <h3>About your Kindness Score</h3>
+     <p class="small muted" style="margin-top:-4px">Your Kindness Score is a single, proprietary measure of verified character — like a credit score for kindness. It rises as more of your acts are confirmed by recipients and institutions. The exact factors behind it are proprietary and aren’t broken out.${me.composite===0?' Log an act and have it confirmed to start building yours.':''}</p>
+   </div>
+   ${me.pendingCount?`<div class="note warn">⏳ You have ${me.pendingCount} act${me.pendingCount>1?'s':''} awaiting confirmation. Share the confirmation link or ask a validator to verify.</div>`:''}
+   <div class="card">
+     <h3>Kindness happening now</h3>
+     ${feed.length? feed.map(f=>`<div class="act"><div class="t">${esc(f.actor)} — ${esc(f.title)}</div>
+        <div class="row" style="gap:8px;margin-top:6px"><span class="tag validated">✓ ${esc(f.sourceLabel)}</span></div></div>`).join('')
+       : '<p class="muted small">No verified moments yet.</p>'}
+   </div>`;
+  const tr=$('#toResume'); if(tr) tr.onclick=()=>{TAB='resume';paint();};
+  // little count-up
+  const el=$('#scoreNum'); if(el){ const target=me.composite; let n=Math.max(0,target-18); const t=setInterval(()=>{n+=2;if(n>=target){n=target;clearInterval(t);}el.textContent=n;},22); }
+}
+
+/* ---------------- log act ---------------- */
+function paintLog(v){
+  v.innerHTML = `
+   <div class="card">
+     <h3>Log an act of kindness</h3>
+     <p class="small muted" style="margin-top:-4px">Describe what you did. Then let the recipient or an institution confirm it — that confirmation is what gives it weight.</p>
+     <label class="fld">What did you do?</label>
+     <input id="title" placeholder="e.g. Drove a neighbor to the hospital"/>
+     <label class="fld">A bit more (helps verification)</label>
+     <textarea id="desc" placeholder="Who, when, what happened…"></textarea>
+     <label class="fld">Recipient name (optional)</label>
+     <input id="rname" placeholder="The person you helped"/>
+     <label class="fld">Recipient contact — email/phone (optional)</label>
+     <input id="rcontact" placeholder="So they can confirm in one tap"/>
+     <button class="btn" id="submit" style="margin-top:16px">Create act</button>
+     <div class="note small">Without external confirmation, an act is <b>self-reported</b> (lowest weight) and never appears on leaderboards. That's the point — kindness counts when others verify it.</div>
+   </div>
+   <div id="created"></div>`;
+  $('#submit').onclick=async()=>{
+    const title=$('#title').value.trim(); if(!title){toast('Add a short title');return;}
+    try{ const j=await API('/acts',{method:'POST',body:{title,description:$('#desc').value.trim(),recipientName:$('#rname').value.trim(),recipientContact:$('#rcontact').value.trim()}});
+      const url=location.origin+j.confirmUrl;
+      $('#created').innerHTML=`<div class="card"><h3>✅ Act created</h3>
+        <p class="small">Send this one-tap confirmation link to your recipient or witness. When they confirm, your score updates and the act becomes verified.</p>
+        <div class="copylink"><input id="clink" value="${url}" readonly/><button class="btn small" id="copy">Copy</button></div>
+        <a class="btn secondary small" style="margin-top:10px;width:100%" href="${j.confirmUrl}" target="_blank">Preview confirmation page →</a></div>`;
+      $('#copy').onclick=()=>{const i=$('#clink');i.select();document.execCommand&&document.execCommand('copy');navigator.clipboard&&navigator.clipboard.writeText(url);toast('Link copied');};
+      $('#title').value='';$('#desc').value='';$('#rname').value='';$('#rcontact').value='';
+      refreshNotif();
+    }catch(e){toast(e.message||'Could not create act');}
+  };
+}
+
+/* ---------------- leaderboard ---------------- */
+async function paintBoard(v){
+  const j=await API('/leaderboard');
+  v.innerHTML=`<div class="card">
+     <h3>Leaderboard</h3>
+     <p class="small muted" style="margin-top:-4px">Ranked by overall Kindness Score.</p>
+     <div id="lb"></div>
+     <div class="note small">Only <b>externally-validated</b> acts count here. Self-reported acts are excluded by design.</div>
+   </div>`;
+  const rows=j.leaderboard;
+  $('#lb').innerHTML = rows.length? rows.map((r,i)=>`
+    <div class="lb-row ${r.id===ME.id?'me':''}">
+      <div class="lb-rank">${i+1}</div>
+      <div class="lb-name">${esc(r.name)}${r.id===ME.id?' <span class="small muted">(you)</span>':''}</div>
+      <div class="lb-score">${r.composite}</div>
+    </div>`).join('') : '<p class="muted small">No ranked members yet.</p>';
+}
+
+/* ---------------- profile / mine ---------------- */
+async function paintMe(v){
+  const me=(await API('/me')); const u=me.user;
+  const acts=(await API('/acts/mine')).acts;
+  v.innerHTML=`
+   <div class="card">
+     <h3>${esc(u.name)} <span class="idchip">ID ${esc(me.uid)}</span></h3>
+     <p class="small muted" style="margin-top:-6px">${esc(me.raw.email)}</p>
+     <div class="stat-row">
+       <div class="s"><b>${u.composite}</b><span>Score</span></div>
+       <div class="s"><b>${u.validatedCount}</b><span>Verified</span></div>
+       <div class="s"><b>${u.streak}</b><span>Streak</span></div>
+       <div class="s"><b>${u.tokens}</b><span>Tokens</span></div>
+     </div>
+   </div>
+   <div class="card"><h3>Badges</h3>
+     <div class="badge-grid">${u.badges.length? u.badges.map(b=>`<div class="badge-item">🏅 ${esc(b.label)}</div>`).join('') : '<p class="muted small">Earn your first badge by getting an act verified.</p>'}</div>
+   </div>
+   <div class="card"><h3>Your acts</h3>
+     ${acts.length? acts.map(a=>actCard(a)).join('') : '<p class="muted small">No acts yet.</p>'}
+   </div>
+   <div class="card"><h3>Your data</h3>
+     <p class="small muted" style="margin-top:-4px">Compliance by design — you control your record.</p>
+     <button class="btn secondary small" id="exp" style="width:100%;margin-bottom:8px">Download my data (JSON)</button>
+     <button class="btn ghost small" id="del" style="width:100%;color:var(--bad);border-color:#f0d0d0">Delete my account & erase data</button>
+   </div>
+   <button class="linkbtn" id="logout" style="display:block;margin:0 auto 8px">Log out</button>`;
+  $('#logout').onclick=()=>{localStorage.removeItem('mk_uid');location.reload();};
+  $('#exp').onclick=async()=>{const d=await API('/me/export');const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mykind-data.json';a.click();toast('Your data exported');};
+  $('#del').onclick=async()=>{if(!confirm('Permanently delete your account and erase your personal data?'))return;
+    await API('/me/delete',{method:'POST'});localStorage.removeItem('mk_uid');toast('Account erased');setTimeout(()=>location.reload(),800);};
+}
+function actCard(a){
+  const cls=a.status==='validated'?'validated':a.status==='rejected'?'rejected':a.source==='self'?'self':'pending';
+  const lab=a.status==='validated'?('✓ '+CFG.sourceLabel[a.source]):a.status==='rejected'?'Not verified':a.source==='self'?'Self-reported':'Pending';
+  const link = a.status==='pending'?`<div class="copylink"><input value="${location.origin+a.confirmUrl}" readonly/><button class="btn small copyb">Copy</button></div>`:'';
+  const by = (a.status==='validated' && a.validatedByOrg)
+    ? `<div class="small muted" style="margin-top:6px">Verified by ${esc(a.validatedByOrg)}${a.validatedByType?` <span class="tag self">${esc(a.validatedByType)}</span>`:''}</div>` : '';
+  const html=`<div class="act"><div class="t">${esc(a.title)}</div>
+     ${a.description?`<div class="d">${esc(a.description)}</div>`:''}
+     <div class="row" style="gap:8px"><span class="tag ${cls}">${lab}</span></div>${by}${link}</div>`;
+  return html;
+}
+
+/* ---------------- Validate others ---------------- */
+let MCAT=null;
+async function paintValidate(v){
+  let c;
+  try{ c = MCAT || (MCAT=await API('/catalog')); }
+  catch(e){ v.innerHTML='<div class="card"><h3>Validate someone\u2019s act</h3><p class="note warn small">Could not load the list. Make sure the server is running, then reload the page.</p></div>'; return; }
+  let hist=[]; try{ hist=(await API('/me/validations')).validations; }catch(e){}
+  v.innerHTML=`
+   <div class="card">
+     <h3>Validate someone&#39;s act</h3>
+     <p class="small muted" style="margin-top:-4px">Saw a fellow member do something kind? Validate it as a witness. You can&#39;t validate your own acts.</p>
+     <label class="fld">Which kind act?</label>
+     <select id="mv_act"><option value="">Select an act…</option>${c.acts.map(a=>`<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select>
+     <label class="fld">When did it happen?</label>
+     <select id="mv_when">${c.when.map(w=>`<option value="${w.v}">${esc(w.l)}</option>`).join('')}</select>
+     <div id="mv_dtwrap" class="hidden" style="margin-top:8px"><input type="datetime-local" id="mv_dt"/></div>
+     <label class="fld">Who did it? <span style="text-transform:none;font-weight:600">enter their 9-digit ID</span></label>
+     <input id="mv_uid" placeholder="9-digit unique ID" inputmode="numeric" maxlength="11"/>
+     <div class="small muted" style="margin:6px 0 2px">…or search by name:</div>
+     <input id="mv_filter" placeholder="Type a name…" autocomplete="off"/>
+     <select id="mv_person" size="5" style="margin-top:6px"></select>
+     <label class="fld">How did you experience this act?</label>
+     <select id="mv_src">
+       <option value="witness">Witness — I saw it happen (2×)</option>
+       <option value="recipient">Recipient — it was done for me (3×)</option>
+     </select>
+     <div id="mv_msg" class="note warn small hidden" style="margin-top:10px"></div>
+     <button class="btn good" id="mv_submit" style="margin-top:14px">Record validation</button>
+   </div>
+   <div class="card">
+     <h3>My validation history <span class="small muted">${hist.length} act${hist.length!==1?'s':''}</span></h3>
+     ${hist.length? hist.map(h=>`<div class="act"><div class="t">${esc(h.title)}</div>
+        <div class="small muted" style="margin-top:4px">For ${esc(h.person)} <span class="idchip">ID ${esc(h.uid)}</span> · ${new Date(h.date).toLocaleDateString()}</div></div>`).join('')
+       : '<p class="muted small">You haven&#39;t validated anyone yet. Validate a fellow member above.</p>'}
+   </div>`;
+  const people=c.people;
+  const renderP=(q)=>{q=(q||'').toLowerCase();const list=people.filter(p=>!q||p.name.toLowerCase().includes(q)||p.uid.toLowerCase().includes(q));
+    $('#mv_person').innerHTML=list.slice(0,200).map(p=>`<option value="${esc(p.uid)}">${esc(p.name)} — ${esc(p.uid)}</option>`).join('')||'<option disabled>No matches</option>';};
+  renderP('');
+  $('#mv_person').onchange=e=>{$('#mv_uid').value=e.target.value;};
+  $('#mv_filter').oninput=e=>renderP(e.target.value);
+  $('#mv_when').onchange=e=>{$('#mv_dtwrap').classList.toggle('hidden',e.target.value!=='specific');};
+  $('#mv_submit').onclick=async()=>{
+    const catalogId=$('#mv_act').value, when=$('#mv_when').value, datetime=$('#mv_dt')?$('#mv_dt').value:'', personId=($('#mv_uid').value||'').replace(/\D/g,'')||$('#mv_person').value, sourceType=$('#mv_src').value;
+    const msg=$('#mv_msg'); const showErr=t=>{msg.textContent=t;msg.classList.remove('hidden');};
+    if(!catalogId){showErr('Pick which kind act happened.');return;}
+    if(when==='specific'&&!datetime){showErr('Enter the date and time.');return;}
+    if(!personId){showErr('Enter the 9-digit ID, or pick a name.');return;}
+    try{ const r=await API('/validate',{method:'POST',body:{catalogId,when,datetime,personId,sourceType}});
+      toast('Validated for '+r.person.name+' — their score is now '+r.newComposite);
+      paintValidate(v);
+    }catch(e){ showErr((e&&(e.message||e.error))||'Could not validate'); }
+  };
+}
+
+/* ---------------- Kind Resume ---------------- */
+let RV='mine', RQ='', RTYPE='', RSORT='new';
+async function paintResume(v){
+  const meRes=await API('/me'); const me=meRes.user; const uid=meRes.uid; ME=me; ME._uid=uid;
+  v.innerHTML=`
+   <div class="card">
+     <div class="row" style="justify-content:space-between;align-items:flex-start">
+       <div><h3 style="margin:0">Kind Resume</h3><div class="small muted">${esc(me.name)} <span class="idchip">ID ${esc(uid)}</span></div></div>
+       <div class="center"><div style="font-size:26px;font-weight:800;color:var(--navy);line-height:1">${me.composite}</div><div class="small muted" style="font-size:10px;letter-spacing:1px">SCORE</div></div>
+     </div>
+     <div class="seg" style="margin-top:14px">
+       <button data-rv="mine" class="${RV==='mine'?'active':''}">My resume</button>
+       <button data-rv="public" class="${RV==='public'?'active':''}">What others see</button>
+     </div>
+     <div id="resControls"></div>
+   </div>
+   <div id="resList"><p class="muted center">Loading…</p></div>`;
+  document.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>{RV=b.dataset.rv;paintResume(v);});
+  if(RV==='mine') renderMineResume(uid); else renderPublicResume(uid);
+}
+async function renderMineResume(uid){
+  const acts=(await API('/acts/mine')).acts;
+  const types=[...new Set(acts.map(a=>a.title))].sort();
+  $('#resControls').innerHTML=`
+    <input id="rq" placeholder="Search your acts…" value="${esc(RQ)}" style="margin-top:12px"/>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <select id="rtype"><option value="">All kinds of act</option>${types.map(t=>`<option value="${esc(t)}" ${RTYPE===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
+      <select id="rsort">
+        <option value="new" ${RSORT==='new'?'selected':''}>Newest first</option>
+        <option value="old" ${RSORT==='old'?'selected':''}>Oldest first</option>
+        <option value="type" ${RSORT==='type'?'selected':''}>By kind of act</option>
+      </select>
+    </div>
+    <div class="small muted" style="margin-top:8px">Your complete record — every act since you joined.</div>`;
+  let list=acts.slice();
+  if(RQ){const q=RQ.toLowerCase();list=list.filter(a=>(a.title+' '+(a.description||'')).toLowerCase().includes(q));}
+  if(RTYPE)list=list.filter(a=>a.title===RTYPE);
+  list.sort((x,y)=> RSORT==='type'? x.title.localeCompare(y.title) : RSORT==='old'? (x.createdAt).localeCompare(y.createdAt) : (y.createdAt).localeCompare(x.createdAt));
+  $('#resList').innerHTML=`<div class="card"><h3>${list.length} act${list.length!==1?'s':''}</h3>${list.length?list.map(a=>actCard(a)).join(''):'<p class="muted small">No matching acts.</p>'}</div>`;
+  const rq=$('#rq'); if(rq) rq.oninput=e=>{RQ=e.target.value;clearTimeout(window._rqt);window._rqt=setTimeout(()=>renderMineResume(uid),200);};
+  const rt=$('#rtype'); if(rt) rt.onchange=e=>{RTYPE=e.target.value;renderMineResume(uid);};
+  const rs=$('#rsort'); if(rs) rs.onchange=e=>{RSORT=e.target.value;renderMineResume(uid);};
+}
+async function renderPublicResume(uid){
+  let r; try{ r=await API('/resume/'+encodeURIComponent(uid)); }catch(e){ $('#resList').innerHTML='<div class="card"><p class="muted small">Could not load public view.</p></div>'; return; }
+  $('#resControls').innerHTML=`<div class="note small" style="margin-top:12px">🔒 This is the privacy-protecting version others see. Only <b>externally-verified</b> acts appear — no recipient names, no descriptions, and nothing self-reported or pending.</div>`;
+  $('#resList').innerHTML=`<div class="card">
+     <h3>Verified Kind Resume</h3>
+     <div class="small muted" style="margin-top:-6px">${esc(r.name)} · ID ${esc(r.uid)} · ${r.verifiedCount} verified act${r.verifiedCount!==1?'s':''} · Score ${r.kindnessScore}</div>
+     <div style="margin-top:12px">${r.acts.length? r.acts.map(a=>`<div class="act"><div class="t">${esc(a.title)}</div>
+        <div class="small muted" style="margin-top:6px">Verified by ${esc(a.verifiedByOrg||a.sourceLabel)}${a.verifiedByType?` <span class="tag self">${esc(a.verifiedByType)}</span>`:''} · ${new Date(a.date).toLocaleDateString()}</div></div>`).join('')
+       : '<p class="muted small">No verified acts yet. Get an act confirmed by a recipient or institution to start your public resume.</p>'}</div>
+     <div class="note good small" style="margin-top:12px">In a later phase this becomes a shareable link — and you can reveal a single verified credential to one verifier without showing the rest.</div>
+   </div>`;
+}
+
+/* ---------------- notifications ---------------- */
+async function paintNotif(v){
+  const j=await API('/notifications'); await API('/notifications/read',{method:'POST'}); refreshNotif();
+  v.innerHTML=`<div class="card"><h3>Notifications</h3>
+     ${j.notifications.length? j.notifications.map(n=>`<div class="ntf ${n.read?'':'unread'}">
+        <div class="ic">${n.kind==='validated'?'✅':n.kind==='badge'?'🏅':n.kind==='rejected'?'⚠️':'🔔'}</div>
+        <div><div class="small">${esc(n.text)}</div><div class="small muted">${new Date(n.at).toLocaleString()}</div></div></div>`).join('')
+       : '<p class="muted small">Nothing yet. When someone verifies your kindness, it shows up here.</p>'}</div>`;
+}
+
+// global copy handler (event delegation)
+document.addEventListener('click',e=>{ if(e.target.classList&&e.target.classList.contains('copyb')){
+  const i=e.target.parentElement.querySelector('input'); i.select();
+  navigator.clipboard&&navigator.clipboard.writeText(i.value); toast('Link copied'); }});
+
+/* ---------------- start ---------------- */
+(async function(){
+  if(localStorage.getItem('mk_uid')){ try{ await boot(); return; }catch(e){ localStorage.removeItem('mk_uid'); } }
+  renderAuth('login');
+})();
+</script>
+</body>
+</html>

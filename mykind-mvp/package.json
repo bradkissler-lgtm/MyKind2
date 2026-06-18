@@ -1,0 +1,15 @@
+{
+  "name": "mykind-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MyKind Phase 0 MVP \u2014 consumer app + verification portal (zero dependencies)",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node server.js --seed",
+    "seed-demo": "node server.js --seed-demo",
+    "stress": "node stress-test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

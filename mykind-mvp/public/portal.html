@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>MyKind · Verification Portal</title>
+<link rel="stylesheet" href="/public/style.css"/>
+<style>
+  body{background:#eef2f7}
+  .portal{max-width:1040px;margin:0 auto;padding:0 18px 60px}
+  .phead{background:linear-gradient(135deg,#16264a,#244e86);color:#fff;border-radius:0 0 18px 18px;
+     padding:18px 22px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px}
+  .phead .brand{font-size:20px}
+  .phead .org{font-size:13px;opacity:.9}
+  .etype-chip{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:20px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:middle}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .col{min-width:0}
+  .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:var(--shadow)}
+  .pcard h3{margin:0 0 12px;color:var(--navy);font-size:16px;display:flex;justify-content:space-between;align-items:center}
+  .queue-item{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  .queue-item .t{font-weight:700;font-size:15px;margin-bottom:6px}
+  .queue-item .who{font-size:12.5px;color:var(--muted);margin:2px 0}
+  .queue-item .what{font-size:13px;margin:8px 0 2px}
+  .meta{font-size:12.5px;color:var(--muted);margin:4px 0 10px}
+  .flag{display:inline-block;font-size:11px;font-weight:700;background:var(--bad-bg);color:var(--bad);padding:2px 8px;border-radius:20px;margin-left:6px}
+  .srcsel{display:flex;gap:6px;margin:8px 0}
+  .srcsel button{flex:1;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+  .srcsel button.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .pillrow{display:grid;grid-template-columns:90px 1fr;gap:8px;align-items:center;margin:7px 0}
+  .pillrow .pl{font-size:12.5px;font-weight:700}
+  .ibtns{display:flex;gap:5px}
+  .ibtns button{flex:1;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer}
+  .ibtns button.active{color:#fff}
+  .ibtns button.active[data-v="0"]{background:#9aa3b2;border-color:#9aa3b2}
+  .ibtns button.active[data-v="0.33"]{background:#7fae7f;border-color:#7fae7f}
+  .ibtns button.active[data-v="0.66"]{background:#3f8f5f;border-color:#3f8f5f}
+  .ibtns button.active[data-v="1"]{background:#2f7d4f;border-color:#2f7d4f}
+  .confsel{display:flex;gap:6px;margin:6px 0 10px}
+  .confsel button{flex:1;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+  .confsel button.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .acts .btn{width:auto;flex:1;min-width:120px}
+  .stat{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
+  .stat:last-child{border:none}
+  .stat b{font-size:20px;color:var(--navy)}
+  .barline{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
+  .barline .track{height:9px;background:#eef2f8;border-radius:6px;overflow:hidden}
+  .barline .fill{height:100%}
+  .audit-row{font-size:12px;border-bottom:1px solid var(--line);padding:7px 0;display:flex;gap:10px}
+  .audit-row .ev{font-weight:700;color:var(--navy);min-width:140px}
+  .audit-row .tm{color:var(--muted);min-width:130px}
+  .empty{color:var(--muted);font-size:13px;text-align:center;padding:18px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .verify-cta{background:linear-gradient(135deg,#1f6b46,#2f9d68);color:#fff;border:none}
+  .verify-cta h3{color:#fff}
+  .modal-bg{position:fixed;inset:0;background:rgba(15,25,45,.55);display:flex;align-items:flex-start;justify-content:center;z-index:100;padding:24px 14px;overflow:auto}
+  .modal{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .modal h3{margin:0 0 4px;color:var(--navy)}
+  .modal .step{font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--blue);text-transform:uppercase;margin:14px 0 6px}
+  .modal select,.modal input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:15px;font-family:inherit;background:#fff}
+  .modal select[size]{padding:4px}
+  .modal select[size] option{padding:7px 8px;border-bottom:1px solid #f0f2f6}
+  .hidden{display:none!important}
+  .succ{background:var(--good-bg);color:var(--good);border-radius:12px;padding:16px;text-align:center}
+  .succ .big{font-size:34px;font-weight:800;color:var(--navy)}
+  .login-box{max-width:420px;margin:60px auto}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast"></div>
+<script>
+const API=(path,opts={})=>{const uid=localStorage.getItem('mk_puid')||'';
+  return fetch('/api'+path,{method:opts.method||'GET',headers:{'Content-Type':'application/json','X-User-Id':uid},
+    body:opts.body?JSON.stringify(opts.body):undefined}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j;});};
+const $=(s,e=document)=>e.querySelector(s);
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+function friendly(e){
+  const code=(e&&(e.error||e.message))||'';
+  const map={
+    email_exists:'That email is already registered. Use \u201CSign in\u201D above instead \u2014 you don\u2019t need to register again.',
+    consent_required:'Consent is required to create an account.',
+    validator_only:'That account is a member, not a validator.',
+    not_found:'No account with that email. Register your organization below.',
+    'name and email required':'Please fill in your name and email.',
+    entity_id_required:'Each entity needs its own unique ID.',
+    entity_id_exists:'That entity ID is already registered.',
+    entity_name_required:'Please enter your entity name.',
+    no_individuals:'The portal is for organizations only. Individuals validate in the member app.'
+  };
+  return map[code]||code||'Something went wrong. Please try again.';
+}
+function showMsg(text,kind){const el=$('#formmsg');if(!el)return;el.textContent=text;
+  el.className='note small '+(kind==='good'?'good':'warn');el.style.display='block';}
+function clearMsg(){const el=$('#formmsg');if(el)el.style.display='none';}
+let CFG=null,ME=null,ORG=null,ORGTYPE=null,ENTITYID=null;
+const DRAFT={}; // per-act classification draft
+
+function loginView(){
+  $('#root').innerHTML=`<div class="portal"><div class="phead"><div class="brand">🛡️ MyKind Verification Portal</div></div>
+    <div class="pcard login-box">
+      <h3>Validator sign in</h3>
+      <p class="small muted" style="margin-top:-6px">For registered organizations — charities, schools, faith communities, employers.</p>
+      <label class="fld">Work email</label>
+      <input id="email" placeholder="you@organization.org"/>
+      <button class="btn" id="go" style="margin-top:14px">Sign in</button>
+      <div id="pdemochips" class="small muted center" style="margin-top:10px">Loading demo validators…</div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:16px 0"/>
+      <p class="small muted center">New validator?</p>
+      <label class="fld">Your name</label><input id="nname" placeholder="Full name"/>
+      <label class="fld">Entity type <span class="small muted" style="text-transform:none;font-weight:600">(organizations only)</span></label>
+      <select id="etype">
+        <option selected>Organization</option>
+        <option>Charity / Nonprofit</option>
+        <option>Corporation</option>
+        <option>Church / Faith community</option>
+        <option>Non-governmental organization (NGO)</option>
+        <option>Institution</option>
+        <option>School / University</option>
+        <option>Government agency</option>
+        <option>Foundation</option>
+        <option>Community group</option>
+        <option value="Other">Other\u2026</option>
+      </select>
+      <div id="etypeother" class="hidden" style="margin-top:8px"><input id="etypeotherval" placeholder="Describe your entity type"/></div>
+      <label class="fld">Entity name</label>
+      <input id="oname" placeholder="e.g. Hope Community Center"/>
+      <label class="fld">Entity unique ID</label>
+      <input id="eid" placeholder="9-digit unique ID" inputmode="numeric" maxlength="11"/>
+      <label class="fld">Email</label><input id="nemail" placeholder="you@entity.org"/>
+      <button class="btn secondary" id="reg" style="margin-top:12px">Register as validator</button>
+      <div id="formmsg" class="note warn small" style="display:none;margin-top:12px"></div>
+    </div>
+    <p class="center small muted"><a class="plain" href="/">← Back to the member app</a></p></div>`;
+  $('#go').onclick=async()=>{clearMsg();const email=$('#email').value.trim();
+    if(!email){showMsg('Please enter your work email.');return;}
+    try{const j=await API('/login',{method:'POST',body:{email}});
+      if(j.user.role!=='validator'){showMsg('That account is a member, not a validator. Use the member app at /.');return;}
+      localStorage.setItem('mk_puid',j.user.id);await boot();}catch(e){showMsg(friendly(e));}};
+  const et=$('#etype'); if(et) et.onchange=()=>{$('#etypeother').classList.toggle('hidden', et.value!=='Other');};
+  $('#reg').onclick=async()=>{clearMsg();
+    const name=$('#nname').value.trim(),oname=$('#oname').value.trim(),email=$('#nemail').value.trim();
+    const entityType=$('#etype').value, entityTypeOther=($('#etypeotherval')?$('#etypeotherval').value.trim():'');
+    const entityId=($('#eid')?$('#eid').value.trim():'');
+    if(!name){showMsg('Please enter your name (in the registration section).');return;}
+    if(entityType==='Other'&&!entityTypeOther){showMsg('Please describe your entity type.');return;}
+    if(!oname){showMsg('Please enter your entity name.');return;}
+    if(!entityId){showMsg('Please enter your entity unique ID.');return;}
+    if(!email){showMsg('Please enter your email.');return;}
+    try{const j=await API('/signup',{method:'POST',body:{name,email,role:'validator',orgName:oname,entityType,entityTypeOther,entityId,consent:true}});
+      localStorage.setItem('mk_puid',j.user.id);await boot();toast('Welcome, '+j.orgName);}catch(e){showMsg(friendly(e));}};
+  loadPortalDemoChips();
+}
+
+async function loadPortalDemoChips(){
+  try{ const j=await API('/demo/accounts'); const el=$('#pdemochips'); if(!el)return;
+    el.innerHTML='<div style="margin-bottom:6px">One-tap demo validators:</div><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">'+j.validators.slice(0,6).map(v=>`<button class="chip pdemochip" style="cursor:pointer;font-size:11px;font-weight:700;padding:6px 10px;border-radius:20px;background:#eef3fa;color:var(--navy);border:none" data-email="${v.email}" title="${esc(v.type||'')}">${esc(v.name.split(' ')[0])}</button>`).join('')+'</div>';
+    el.querySelectorAll('.pdemochip').forEach(b=>b.onclick=async()=>{ try{const j=await API('/login',{method:'POST',body:{email:b.dataset.email}}); localStorage.setItem('mk_puid',j.user.id); await boot(); }catch(e){ showMsg(friendly(e)); } });
+  }catch(e){ const el=$('#pdemochips'); if(el) el.textContent=''; }
+}
+async function boot(){
+  CFG=CFG||await API('/config');
+  const me=await API('/me'); if(me.user.role!=='validator'){loginView();return;}
+  ME=me.user; ORG=me.orgName; ORGTYPE=me.orgType; ENTITYID=me.entityId; render();
+}
+function render(){
+  $('#root').innerHTML=`<div class="portal">
+    <div class="phead"><div><div class="brand">🛡️ MyKind Verification Portal</div><div class="org">${esc(ORG||'Organization')}${ENTITYID?' <span class="etype-chip">ID '+esc(ENTITYID)+'</span>':''}${ORGTYPE?' <span class="etype-chip">'+esc(ORGTYPE)+'</span>':''} &middot; signed in as <b>${esc(ME.name)}</b></div></div>
+      <button class="btn ghost small" id="out" style="color:#fff;border-color:rgba(255,255,255,.4)">Sign out</button></div>
+    <div class="grid">
+      <div class="col">
+        <div class="pcard verify-cta">
+          <h3>Verify an act</h3>
+          <p class="small" style="opacity:.92;margin:-4px 0 12px">Record a kind act you witnessed or can confirm \u2014 straight onto a member\u2019s resume.</p>
+          <button class="btn" id="verifyBtn" style="background:#fff;color:#1f6b46">\uff0b Verify an act</button>
+        </div>
+        <div class="pcard"><h3>Verification queue <span class="small muted" id="qcount"></span></h3><p class="small muted" style="margin:-6px 0 10px">Confirm the facts \u2014 who, what, and when. Nothing here affects character scoring.</p><div id="queue"><p class="empty">Loading…</p></div></div>
+      </div>
+      <div class="col">
+        <div class="pcard"><h3>Your verification summary</h3><div id="summary"><p class="empty">Loading…</p></div></div>
+        <div class="pcard"><h3>Acts you verified <span class="small muted">your record only</span></h3><div id="recent"><p class="empty">Loading…</p></div></div>
+      </div>
+    </div></div>`;
+  $('#out').onclick=()=>{localStorage.removeItem('mk_puid');location.reload();};
+  $('#verifyBtn').onclick=openVerify;
+  if(!document.getElementById('modalMount')){const d=document.createElement('div');d.id='modalMount';document.body.appendChild(d);}
+  loadQueue(); loadSummary();
+}
+
+async function loadQueue(){
+  const j=await API('/portal/pending'); $('#qcount').textContent=j.acts.length+' awaiting';
+  const q=$('#queue');
+  if(!j.acts.length){q.innerHTML='<p class="empty">🎉 Queue is clear. Nothing awaiting verification.</p>';return;}
+  q.innerHTML=j.acts.map(a=>queueItem(a)).join('');
+  j.acts.forEach(a=>wireItem(a));
+}
+function queueItem(a){
+  DRAFT[a.id]=DRAFT[a.id]||{source:'institution',note:''};
+  const flags=(a.flags||[]).map(f=>`<span class="flag">\u26d1 ${f}</span>`).join('');
+  const when=new Date(a.createdAt).toLocaleString();
+  return `<div class="queue-item" id="q_${a.id}">
+    <div class="t">${esc(a.title)} ${flags}</div>
+    <div class="who"><b>Who:</b> ${esc(a.actor)}${a.recipientName?` &nbsp;&middot;&nbsp; <b>Recipient:</b> ${esc(a.recipientName)}`:''}</div>
+    <div class="who"><b>When logged:</b> ${esc(when)} &nbsp;&middot;&nbsp; submitted as ${esc(a.sourceLabel)}</div>
+    ${a.description?`<div class="what"><b>What:</b> ${esc(a.description)}</div>`:''}
+    <div class="note small" style="margin-top:10px;background:#eaf0f9;color:var(--navy)">Confirmed as <b>Institution</b> (5\u00d7 confidence).</div>
+    <label class="fld">Verification note (optional, for your records)</label>
+    <input class="vnote" data-act="${a.id}" placeholder="e.g. Confirmed against our sign-in sheet for the Mar 4 event"/>
+    <div class="note small" style="margin-top:10px">You confirm only that this happened &mdash; the who, what, and when. Character pillars are scored separately by MyKind&#39;s classification engine; validators don&#39;t see or set them.</div>
+    <div class="acts">
+      <button class="btn good" data-do="validate" data-act="${a.id}">\u2713 Confirm it happened</button>
+      <button class="btn ghost" data-do="reject" data-act="${a.id}" style="color:var(--bad);border-color:#f0d0d0">Can&#39;t confirm</button>
+    </div>
+  </div>`;
+}
+function wireItem(a){
+  const root=$('#q_'+a.id); const d=DRAFT[a.id];
+  const vn=root.querySelector('.vnote'); if(vn)vn.oninput=()=>{d.note=vn.value;};
+  root.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>submit(a.id,b.dataset.do));
+}
+async function submit(actId,decision){
+  const d=DRAFT[actId];
+  try{ await API('/portal/validate',{method:'POST',body:{actId,decision,sourceType:d.source,note:d.note}});
+    toast(decision==='reject'?'Marked as could not confirm':'Confirmed \u2014 recorded as verified');
+    delete DRAFT[actId]; loadQueue(); loadSummary();
+  }catch(e){toast((e&&(e.message||e.error))||'Action failed');}
+}
+async function loadSummary(){
+  const a=await API('/portal/summary'); 
+  const el=$('#summary');
+  el.innerHTML=`
+    <div class="stat"><span>Acts you verified</span><b>${a.count}</b></div>
+    <div class="stat"><span>As</span><b style="font-size:14px">${esc(a.myType||'\u2014')}</b></div>
+    <div style="margin-top:14px"><div class="small muted" style="font-weight:700;margin-bottom:6px">YOUR CONFIRMATION SOURCE MIX</div>
+      ${Object.entries(a.bySource).map(([k,v])=>`<div class="barline"><span>${CFG.sourceLabel[k]}</span><div class="track"><div class="fill" style="width:${a.count?Math.round(100*v/a.count):0}%;background:var(--blue)"></div></div><span>${v}</span></div>`).join('')}</div>
+    ${a.flagged.length?`<div class="note warn small" style="margin-top:14px"><b>\u26d1 ${a.flagged.length} flagged among your verifications:</b> ${a.flagged.map(f=>esc(f.actor)+' ('+f.flags.join(', ')+')').join('; ')}</div>`:'<div class="note good small" style="margin-top:14px">\u2713 No fraud signals in your verifications.</div>'}
+    <div class="note small" style="margin-top:12px">This summary shows only the acts you personally verified. Character pillar scoring is handled by an independent engine and isn\u2019t shown here.</div>`;
+  const rel=$('#recent');
+  rel.innerHTML = a.recent.length ? a.recent.map(r=>`<div class="audit-row" style="display:block">
+      <div style="font-weight:700;color:var(--navy);font-size:13px">${esc(r.title)}</div>
+      <div class="small muted">${esc(r.actor)}${r.uid?(' \u00b7 '+esc(r.uid)):''} \u00b7 ${esc(CFG.sourceLabel[r.source]||r.source)} \u00b7 ${new Date(r.when).toLocaleDateString()}</div>
+    </div>`).join('') : '<p class="empty">You haven\u2019t verified any acts yet. Use \u201c\uff0b Verify an act\u201d to start.</p>';
+}
+let CATALOG_DATA=null;
+async function openVerify(){
+  const mount=document.getElementById('modalMount');
+  if(!mount){ alert('Please refresh the page (Ctrl+Shift+R).'); return; }
+  mount.innerHTML='<div class="modal-bg" id="mbg"><div class="modal"><h3>Verify an act</h3><p class="small muted" id="vload">Loading…</p><button class="btn ghost" id="vclose" style="margin-top:10px">Close</button></div></div>';
+  var vc=document.getElementById('vclose'); if(vc) vc.onclick=function(){mount.innerHTML='';};
+  var vbg=document.getElementById('mbg'); if(vbg) vbg.onclick=function(e){if(e.target.id==='mbg')mount.innerHTML='';};
+  let c;
+  try{ c = CATALOG_DATA || (CATALOG_DATA=await API('/portal/catalog')); }
+  catch(e){ var l=document.getElementById('vload'); if(l) l.innerHTML='<span style="color:#9c2b2b">Could not load the act list. Make sure the server window is still running, then Close and try again.</span>'; return; }
+  mount.innerHTML=`<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>Verify an act</h3>
+    <p class="small muted" style="margin-top:-2px">You record the act, the date, and who did it. Character scoring is automatic and separate.</p>
+    <div id="mform">
+      <div class="step">1 &middot; Which kind act?</div>
+      <select id="m_act"><option value="">Select an act\u2026</option>${c.acts.map(a=>`<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select>
+      <div class="step">2 &middot; When did it happen?</div>
+      <select id="m_when">${c.when.map(w=>`<option value="${w.v}">${esc(w.l)}</option>`).join('')}</select>
+      <div id="m_dtwrap" class="hidden" style="margin-top:8px"><input type="datetime-local" id="m_dt"/></div>
+      <div class="step">3 &middot; Who did it? <span class="small muted" style="text-transform:none;font-weight:600">enter their 9-digit ID</span></div>
+      <input id="m_uid" placeholder="9-digit unique ID" inputmode="numeric" maxlength="11"/>
+      <div class="small muted" style="margin:6px 0 2px">\u2026or search by name:</div>
+      <input id="m_filter" placeholder="Type a name\u2026" autocomplete="off"/>
+      <select id="m_person" size="5" style="margin-top:6px"></select>
+      <div class="note small" style="margin-top:12px;background:#eaf0f9;color:var(--navy)">Recorded as <b>Institution</b> (5\u00d7 confidence).</div>
+      <div id="m_msg" class="note warn small hidden" style="margin-top:12px"></div>
+      <div class="acts" style="margin-top:14px">
+        <button class="btn good" id="m_submit">Record to resume</button>
+        <button class="btn ghost" id="m_cancel">Cancel</button>
+      </div>
+    </div>
+  </div></div>`;
+  const src='institution';
+  const people=c.people;
+  const renderPeople=(q)=>{q=(q||'').toLowerCase();
+    const list=people.filter(p=>!q||p.name.toLowerCase().includes(q)||p.uid.toLowerCase().includes(q));
+    document.getElementById('m_person').innerHTML=list.slice(0,200).map(p=>`<option value="${esc(p.uid)}">${esc(p.name)} \u2014 ${esc(p.uid)}${p.ambassador?'  \u2605':''}</option>`).join('')||'<option disabled>No matches</option>';
+  };
+  renderPeople('');
+  document.getElementById('m_person').onchange=function(e){document.getElementById('m_uid').value=e.target.value;};
+  document.getElementById('m_filter').oninput=e=>renderPeople(e.target.value);
+  document.getElementById('m_when').onchange=e=>{document.getElementById('m_dtwrap').classList.toggle('hidden',e.target.value!=='specific');};
+  document.getElementById('m_cancel').onclick=()=>{mount.innerHTML='';};
+  document.getElementById('mbg').onclick=(e)=>{if(e.target.id==='mbg')mount.innerHTML='';};
+  document.getElementById('m_submit').onclick=async()=>{
+    const catalogId=document.getElementById('m_act').value;
+    const when=document.getElementById('m_when').value;
+    const datetime=document.getElementById('m_dt')?document.getElementById('m_dt').value:'';
+    const personId=(document.getElementById('m_uid').value||'').replace(/\D/g,'')||document.getElementById('m_person').value;
+    const msg=document.getElementById('m_msg');
+    const showErr=t=>{msg.textContent=t;msg.className='note warn small';msg.classList.remove('hidden');};
+    if(!catalogId){showErr('Pick which kind act happened.');return;}
+    if(when==='specific'&&!datetime){showErr('Enter the specific date and time.');return;}
+    if(!personId){showErr('Enter the 9-digit ID, or pick a name.');return;}
+    try{
+      const r=await API('/portal/verify-act',{method:'POST',body:{catalogId,when,datetime,personId,sourceType:src}});
+      document.getElementById('mform').innerHTML=`<div class="succ"><div style="font-size:40px">\u2705</div>
+        <div>Recorded to <b>${esc(r.person.name)}</b>\u2019s resume.</div>
+        <div class="small muted" style="margin:4px 0 10px">${esc(r.actTitle)} \u00b7 ${esc(r.person.uid)}</div>
+        <div class="small muted">New Kindness Score</div><div class="big">${r.newComposite}</div>
+        <div class="acts" style="margin-top:14px"><button class="btn good" id="m_again">Verify another</button><button class="btn ghost" id="m_done">Done</button></div></div>`;
+      document.getElementById('m_again').onclick=openVerify;
+      document.getElementById('m_done').onclick=()=>{mount.innerHTML='';};
+      loadSummary();
+    }catch(e){showErr((e&&(e.message||e.error))||'Could not record the act.');}
+  };
+}
+(async function(){ if(localStorage.getItem('mk_puid')){try{await boot();return;}catch(e){localStorage.removeItem('mk_puid');}} loginView(); })();
+</script>
+</body>
+</html>

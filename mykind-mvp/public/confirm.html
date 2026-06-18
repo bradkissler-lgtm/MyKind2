@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Confirm an act of kindness · MyKind</title>
+<link rel="stylesheet" href="/public/style.css"/>
+</head>
+<body>
+<div class="app">
+  <div class="topbar"><div class="brand"><span class="dot"></span> MyKind</div></div>
+  <div class="wrap" id="view"><p class="muted center">Loading…</p></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=(s)=>document.querySelector(s);
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const token=new URLSearchParams(location.search).get('token');
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+let TAGS=[];
+const TAGOPTS=[['caring','💗 Caring / compassionate'],['brave','🛡️ Brave — they took a risk'],['showedup','🤝 Reliable — they showed up'],['started','✨ They started something']];
+
+async function load(){
+  if(!token){ $('#view').innerHTML='<div class="card"><h3>Invalid link</h3><p class="muted small">This confirmation link is missing its token.</p></div>'; return; }
+  let info; try{ info=await fetch('/api/confirm/info?token='+encodeURIComponent(token)).then(r=>r.json()); }catch(e){}
+  if(!info||info.error){ $('#view').innerHTML='<div class="card"><h3>Link not found</h3><p class="muted small">This confirmation link is invalid or expired.</p></div>'; return; }
+  if(info.act.status==='validated'){
+    $('#view').innerHTML=`<div class="card center"><div style="font-size:46px">✅</div><h3>Already confirmed</h3>
+      <p class="muted small">Thanks — you've already confirmed “${esc(info.act.title)}”. That kindness now counts.</p></div>`; return;
+  }
+  render(info.act);
+}
+function render(act){
+  $('#view').innerHTML=`
+   <div class="card">
+     <div class="center" style="font-size:42px">🙏</div>
+     <h3 class="center">Did this happen?</h3>
+     <p class="center small muted" style="margin-top:-4px">${esc(act.actor)} logged an act of kindness and named you as someone who can confirm it.</p>
+     <div class="note" style="margin-top:14px"><b>${esc(act.title)}</b>${act.description?`<div class="small" style="margin-top:6px">${esc(act.description)}</div>`:''}</div>
+     <label class="fld">Optional: how would you describe what they did? (helps our scoring, but you don’t set their score)</label>
+     <div class="badge-grid" id="tags">${TAGOPTS.map(([k,l])=>`<button class="badge-item" data-k="${k}" style="cursor:pointer">${l}</button>`).join('')}</div>
+     <button class="btn good" id="confirm" style="margin-top:16px">Yes, I confirm this happened</button>
+     <p class="center small muted" style="margin-top:10px">Your confirmation is what gives this act its credibility. No account needed.</p>
+   </div>`;
+  document.querySelectorAll('#tags button').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k; if(TAGS.includes(k)){TAGS=TAGS.filter(x=>x!==k);b.style.background='#fff';b.style.borderColor='var(--line)';}
+    else{TAGS.push(k);b.style.background='var(--good-bg)';b.style.borderColor='var(--good)';}
+  });
+  $('#confirm').onclick=async()=>{
+    try{ const r=await fetch('/api/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,testimony:TAGS})}).then(r=>r.json());
+      $('#view').innerHTML=`<div class="card center"><div style="font-size:54px">🎉</div><h3>Thank you!</h3>
+        <p class="muted small">You just confirmed ${esc(act.actor)}'s kindness. It's now a verified part of their MyKind record.</p>
+        <a class="btn secondary small" href="/" style="width:100%;margin-top:14px">What is MyKind? →</a></div>`;
+    }catch(e){ toast('Could not confirm — try again'); }
+  };
+}
+load();
+</script>
+</body>
+</html>
